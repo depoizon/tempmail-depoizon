@@ -589,14 +589,24 @@ function curlImap(extraArgs = [], customUrl = null) {
     ...extraArgs
   ];
 
-  logDebug(`curl:start ${extraArgs.join(" ") || "FETCH"} ${customUrl ? "custom-url" : "mailbox-url"}`);
+  const curlBinary = process.env.CURL_BIN || (process.platform === "win32" ? "curl.exe" : "curl");
+
+  logDebug(`curl:start ${curlBinary} ${extraArgs.join(" ") || "FETCH"} ${customUrl ? "custom-url" : "mailbox-url"}`);
   return new Promise((resolve, reject) => {
-    execFile("curl.exe", args, {
+    execFile(curlBinary, args, {
       windowsHide: true,
       timeout: Number(process.env.IMAP_OPERATION_TIMEOUT_MS || 20000),
       maxBuffer: 1024 * 1024 * 8
     }, (error, stdout, stderr) => {
       if (error) {
+        if (error.code === "ENOENT") {
+          const installHint = process.platform === "win32"
+            ? "curl.exe tidak ditemukan. Pastikan Windows curl tersedia di PATH, atau set CURL_BIN di .env."
+            : "curl tidak ditemukan di server. Install dengan: sudo apt update && sudo apt install -y curl";
+          logDebug(`curl:error ${installHint}`);
+          reject(publicError(502, installHint));
+          return;
+        }
         const detail = String(stderr || error.message || "").trim();
         logDebug(`curl:error ${detail}`);
         reject(publicError(502, detail || "Gagal menjalankan curl IMAP."));
